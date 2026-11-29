@@ -18,6 +18,22 @@ router.post('/register', async (req, res) => {
       })
     }
 
+    // Check email format
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+    if (!emailPattern.test(email.trim())) {
+      return res.status(400).json({
+        message: 'Please enter a valid email address'
+      })
+    }
+
+    // Check minimum password length
+    if (password.length < 5) {
+      return res.status(400).json({
+        message: 'Password must be at least 5 characters'
+      })
+    }
+
     const existingUser = await User.findOne({
       email: email.trim().toLowerCase()
     })
@@ -43,6 +59,7 @@ router.post('/register', async (req, res) => {
     })
   } catch (error) {
     console.error('Registration error:', error)
+
     res.status(500).json({
       message: 'Registration failed'
     })
@@ -53,6 +70,20 @@ router.post('/register', async (req, res) => {
 router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body
+
+    if (!email || !password) {
+      return res.status(400).json({
+        message: 'Please enter email and password'
+      })
+    }
+
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+    if (!emailPattern.test(email.trim())) {
+      return res.status(400).json({
+        message: 'Please enter a valid email address'
+      })
+    }
 
     const user = await User.findOne({
       email: email.trim().toLowerCase()
@@ -89,6 +120,7 @@ router.post('/login', async (req, res) => {
     })
   } catch (error) {
     console.error('Login error:', error)
+
     res.status(500).json({
       message: 'Login failed'
     })

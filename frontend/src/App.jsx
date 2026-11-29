@@ -703,18 +703,21 @@ function App() {
           <input
             type="email"
             name="email"
-            placeholder="Email"
+            placeholder="example@gmail.com"
             value={authData.email}
             onChange={handleAuthChange}
+            autoComplete="email"
             required
           />
 
           <input
             type="password"
             name="password"
-            placeholder="Password"
+            placeholder="Password (minimum 5 characters)"
             value={authData.password}
             onChange={handleAuthChange}
+            minLength={5}
+            autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
             required
           />
 
