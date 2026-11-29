@@ -293,7 +293,3 @@ Some features that can be considered for future development:
 **Ravikiran Kampilla**
 
 GitHub: [RavikiranKampilla](https://github.com/RavikiranKampilla)
-
----
-
-This project was developed as a practical full-stack application to understand frontend development, backend API integration, database operations, and user authentication using the MERN stack.
