@@ -48,6 +48,7 @@ function App() {
   const [showForm, setShowForm] = useState(false)
   const [editingRecipeId, setEditingRecipeId] = useState(null)
   const [profileOpen, setProfileOpen] = useState(false)
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [visibleCount, setVisibleCount] = useState(12)
 
   const [newRecipe, setNewRecipe] = useState(emptyRecipe)
@@ -123,6 +124,21 @@ function App() {
 
     return () => clearTimeout(timer)
   }, [toast])
+
+  // Close profile dropdown when clicking outside
+  useEffect(() => {
+    function handleClickOutside(e) {
+      if (!e.target.closest('.profile-container')) {
+        setProfileOpen(false)
+      }
+    }
+
+    document.addEventListener('click', handleClickOutside)
+
+    return () => {
+      document.removeEventListener('click', handleClickOutside)
+    }
+  }, [])
 
   function showToast(message, type = 'success') {
     setToast({ message, type })
@@ -538,13 +554,12 @@ function App() {
     setNewRecipe(emptyRecipe)
   }
 
-  async function handleDeleteAccount() {
-    const confirmed = window.confirm(
-      'Are you sure you want to permanently delete your account and your recipes?'
-    )
+  function handleDeleteAccount() {
+    setProfileOpen(false)
+    setShowDeleteConfirm(true)
+  }
 
-    if (!confirmed) return
-
+  async function confirmDeleteAccount() {
     try {
       const token = localStorage.getItem('token')
 
@@ -554,6 +569,7 @@ function App() {
         }
       })
 
+      setShowDeleteConfirm(false)
       handleLogout()
       await fetchRecipes()
       showToast('Account deleted successfully.')
@@ -607,6 +623,40 @@ function App() {
       {toast && (
         <div className={`toast-message ${toast.type}`}>
           {toast.message}
+        </div>
+      )}
+
+      {showDeleteConfirm && (
+        <div className="confirm-overlay">
+          <div
+            className="confirm-box"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-confirm-title"
+          >
+            <h2 id="delete-confirm-title">Delete Account?</h2>
+            <p>
+              Are you sure you want to permanently delete your account and
+              all your recipes? This action cannot be undone.
+            </p>
+
+            <div className="confirm-buttons">
+              <button
+                type="button"
+                className="cancel-button"
+                onClick={() => setShowDeleteConfirm(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="confirm-delete-button"
+                onClick={confirmDeleteAccount}
+              >
+                Yes, Delete
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -703,21 +753,18 @@ function App() {
           <input
             type="email"
             name="email"
-            placeholder="example@gmail.com"
+            placeholder="Email"
             value={authData.email}
             onChange={handleAuthChange}
-            autoComplete="email"
             required
           />
 
           <input
             type="password"
             name="password"
-            placeholder="Password (minimum 5 characters)"
+            placeholder="Password"
             value={authData.password}
             onChange={handleAuthChange}
-            minLength={5}
-            autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
             required
           />
 

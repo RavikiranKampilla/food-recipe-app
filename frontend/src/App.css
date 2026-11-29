@@ -624,3 +624,69 @@ button:disabled {
 .recipe-form {
   scroll-margin-top: 90px;
 }
+/* Delete account confirmation popup */
+.confirm-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 15px;
+  z-index: 2000;
+}
+
+.confirm-box {
+  width: 100%;
+  max-width: 420px;
+  background: white;
+  padding: 28px;
+  border-radius: 14px;
+  box-shadow: 0 5px 25px rgba(0, 0, 0, 0.2);
+}
+
+.confirm-box h2 {
+  color: #333;
+  margin-bottom: 12px;
+}
+
+.confirm-box p {
+  color: #666;
+  line-height: 1.6;
+}
+
+.confirm-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 25px;
+}
+
+.confirm-buttons button {
+  padding: 11px 18px;
+  border: none;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.confirm-buttons .cancel-button {
+  background: #eee;
+  color: #333;
+}
+
+.confirm-buttons .cancel-button:hover {
+  background: #ddd;
+}
+
+.confirm-buttons .confirm-delete-button {
+  background: #c0392b;
+  color: white;
+}
+
+.confirm-buttons .confirm-delete-button:hover {
+  background: #a93226;
+}
