@@ -1,36 +1,72 @@
-
 const mongoose = require('mongoose')
 
-const recipeSchema = new mongoose.Schema({
-  name: {
-    type: String,
-    required: true
+const ratingSchema = new mongoose.Schema(
+  {
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true
+    },
+    value: {
+      type: Number,
+      required: true,
+      min: 1,
+      max: 5
+    }
   },
-  category: {
-    type: String,
-    required: true
+  { timestamps: true }
+)
+
+const recipeSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: true,
+      trim: true
+    },
+    category: {
+      type: String,
+      required: true
+    },
+    time: {
+      type: String,
+      required: true
+    },
+    image: {
+      type: String,
+      default: ''
+    },
+    ingredients: {
+      type: [String],
+      required: true
+    },
+    instructions: {
+      type: String,
+      required: true
+    },
+    difficulty: {
+      type: String,
+      enum: ['Easy', 'Medium', 'Hard'],
+      default: 'Medium'
+    },
+    servings: {
+      type: Number,
+      min: 1,
+      default: 2
+    },
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true
+    },
+    ratings: {
+      type: [ratingSchema],
+      default: []
+    }
   },
-  time: {
-    type: String,
-    required: true
-  },
-  image: {
-    type: String,
-    default: ''
-  },
-  ingredients: {
-    type: [String],
-    required: true
-  },
-  instructions: {
-    type: String,
-    required: true
-  },
-  user: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'User',
-    required: true
+  {
+    timestamps: true
   }
-})
+)
 
 module.exports = mongoose.model('Recipe', recipeSchema)

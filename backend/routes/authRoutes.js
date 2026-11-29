@@ -1,4 +1,3 @@
-
 const express = require('express')
 const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
@@ -19,7 +18,9 @@ router.post('/register', async (req, res) => {
       })
     }
 
-    const existingUser = await User.findOne({ email })
+    const existingUser = await User.findOne({
+      email: email.trim().toLowerCase()
+    })
 
     if (existingUser) {
       return res.status(400).json({
@@ -30,8 +31,8 @@ router.post('/register', async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, 10)
 
     const user = new User({
-      name,
-      email,
+      name: name.trim(),
+      email: email.trim().toLowerCase(),
       password: hashedPassword
     })
 
@@ -40,8 +41,8 @@ router.post('/register', async (req, res) => {
     res.status(201).json({
       message: 'Registration successful'
     })
-
   } catch (error) {
+    console.error('Registration error:', error)
     res.status(500).json({
       message: 'Registration failed'
     })
@@ -53,7 +54,9 @@ router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body
 
-    const user = await User.findOne({ email })
+    const user = await User.findOne({
+      email: email.trim().toLowerCase()
+    })
 
     if (!user) {
       return res.status(400).json({
@@ -84,24 +87,36 @@ router.post('/login', async (req, res) => {
         email: user.email
       }
     })
-
   } catch (error) {
+    console.error('Login error:', error)
     res.status(500).json({
       message: 'Login failed'
     })
   }
 })
 
-// Delete account and all recipes created by the user
+// Delete account and its recipes
 router.delete('/delete-account', authMiddleware, async (req, res) => {
   try {
+    const userRecipes = await Recipe.find({
+      user: req.user.id
+    }).select('_id')
+
+    const recipeIds = userRecipes.map((recipe) => recipe._id)
+
     await Recipe.deleteMany({ user: req.user.id })
+
+    // Remove deleted recipes from other users' favourites
+    await User.updateMany(
+      { favourites: { $in: recipeIds } },
+      { $pull: { favourites: { $in: recipeIds } } }
+    )
+
     await User.findByIdAndDelete(req.user.id)
 
     res.json({
       message: 'Account and your recipes deleted successfully'
     })
-
   } catch (error) {
     console.error('Account deletion error:', error)
 

@@ -1,9 +1,11 @@
-const recipeRoutes = require('./routes/recipeRoutes')
-const authRoutes = require('./routes/authRoutes')
+require('dotenv').config()
+
 const express = require('express')
 const mongoose = require('mongoose')
 const cors = require('cors')
-require('dotenv').config()
+
+const recipeRoutes = require('./routes/recipeRoutes')
+const authRoutes = require('./routes/authRoutes')
 
 const app = express()
 
@@ -17,10 +19,22 @@ app.get('/', (req, res) => {
   res.send('Food Recipe API is running!')
 })
 
+app.get('/health', (req, res) => {
+  res.json({ status: 'OK' })
+})
+
 const PORT = process.env.PORT || 5000
 
 async function startServer() {
   try {
+    if (!process.env.MONGO_URI) {
+      throw new Error('MONGO_URI is missing')
+    }
+
+    if (!process.env.JWT_SECRET) {
+      throw new Error('JWT_SECRET is missing')
+    }
+
     await mongoose.connect(process.env.MONGO_URI)
 
     console.log('MongoDB connected successfully!')
@@ -29,7 +43,8 @@ async function startServer() {
       console.log(`Server running on port ${PORT}`)
     })
   } catch (error) {
-    console.error('MongoDB connection failed:', error.message)
+    console.error('Server startup failed:', error.message)
+    process.exit(1)
   }
 }
 
