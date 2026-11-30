@@ -20,13 +20,15 @@ RecipeBook is a full-stack web application that allows users to explore, create,
 
 ### 1. Home Page
 
-![Home Page 1](screenshots/home1.png)
 
-![Home Page 2](screenshots/home2.png)
+![Home Page 1](./screenshots/home1.png)
+
+![Home Page 2](./screenshots/home2.png)
+
 
 ### 2. Login Page
 
-![Login Page](screenshots/login.png)
+![Login Page](./screenshots/login.png)
 
 ### 3. Signup Page
 
