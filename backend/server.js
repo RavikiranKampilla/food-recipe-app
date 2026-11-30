@@ -1,3 +1,4 @@
+
 require('dotenv').config()
 
 const express = require('express')
@@ -31,8 +32,8 @@ async function startServer() {
       throw new Error('MONGO_URI is missing')
     }
 
-    if (!process.env.JWT_SECRET) {
-      throw new Error('JWT_SECRET is missing')
+    if (!process.env.FIREBASE_SERVICE_ACCOUNT) {
+      throw new Error('FIREBASE_SERVICE_ACCOUNT is missing')
     }
 
     await mongoose.connect(process.env.MONGO_URI)

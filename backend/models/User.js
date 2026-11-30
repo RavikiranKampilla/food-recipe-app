@@ -1,3 +1,4 @@
+
 const mongoose = require('mongoose')
 
 const userSchema = new mongoose.Schema({
@@ -10,9 +11,14 @@ const userSchema = new mongoose.Schema({
     required: true,
     unique: true
   },
+  firebaseUid: {
+    type: String,
+    unique: true,
+    sparse: true
+  },
   password: {
     type: String,
-    required: true
+    default: null
   },
   favourites: [
     {
@@ -20,6 +26,8 @@ const userSchema = new mongoose.Schema({
       ref: 'Recipe'
     }
   ]
+}, {
+  timestamps: true
 })
 
 module.exports = mongoose.model('User', userSchema)
