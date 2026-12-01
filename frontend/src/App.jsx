@@ -1110,7 +1110,8 @@ function App() {
 
     try {
       await sendPasswordResetEmail(auth, email)
-      showToast('Password reset link sent. Please check your email.')
+      showToast('If an account exists with this email, a password reset link will be sent.',
+      'success')
     } catch (error) {
       console.error('Forgot password error:', error)
       showToast('Unable to send reset email. Check the email and try again.', 'error')
