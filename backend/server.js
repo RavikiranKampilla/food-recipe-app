@@ -11,12 +11,16 @@ const authRoutes = require('./routes/authRoutes')
 
 const app = express()
 
+// Required because the application runs behind Render's proxy.
+app.set('trust proxy', 1)
+
 const allowedOrigins = [
   'http://localhost:5173',
   'https://food-recipe-app-1-cbfl.onrender.com',
   process.env.FRONTEND_URL
 ].filter(Boolean)
 
+// CORS configuration
 app.use(cors({
   origin(origin, callback) {
     if (!origin || allowedOrigins.includes(origin)) {
@@ -31,6 +35,7 @@ app.use(cors({
 
 app.use(express.json({ limit: '1mb' }))
 
+// General limit for authentication endpoints.
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 30,
@@ -41,9 +46,11 @@ const authLimiter = rateLimit({
   }
 })
 
+// API routes
 app.use('/api/auth', authLimiter, authRoutes)
 app.use('/api/recipes', recipeRoutes)
 
+// Health routes
 app.get('/', (req, res) => {
   res.send('Food Recipe API is running!')
 })

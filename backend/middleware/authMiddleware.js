@@ -1,4 +1,5 @@
-const auth = require('../config/firebaseAdmin')
+
+const firebaseAdmin = require('../config/firebaseAdmin')
 const User = require('../models/User')
 
 async function authMiddleware(req, res, next) {
@@ -6,13 +7,19 @@ async function authMiddleware(req, res, next) {
     const header = req.headers.authorization
 
     if (!header || !header.startsWith('Bearer ')) {
-      return res.status(401).json({ message: 'Please login first' })
+      return res.status(401).json({
+        message: 'Please login first'
+      })
     }
 
     const token = header.split(' ')[1]
-    const decoded = await auth.verifyIdToken(token)
 
-    let user = await User.findOne({ firebaseUid: decoded.uid })
+    // Verify Firebase token using the Firebase Admin Auth instance.
+    const decoded = await firebaseAdmin.auth().verifyIdToken(token)
+
+    let user = await User.findOne({
+      firebaseUid: decoded.uid
+    })
 
     if (!user) {
       const email = decoded.email?.toLowerCase()
@@ -40,6 +47,7 @@ async function authMiddleware(req, res, next) {
 
         user.firebaseUid = decoded.uid
         user.name = decoded.name || user.name
+
         await user.save()
       } else {
         user = await User.create({
@@ -56,7 +64,6 @@ async function authMiddleware(req, res, next) {
       name: user.name
     }
 
-    // Used by sensitive actions to verify recent Firebase re-authentication.
     req.firebaseAuth = decoded
 
     next()
