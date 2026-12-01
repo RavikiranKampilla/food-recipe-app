@@ -15,8 +15,6 @@ router.get('/', async (req, res) => {
   try {
     const recipes = await Recipe.find()
       .populate('user', 'name')
-      .populate('comments.user', 'name email')
-      .populate('comments.replies.user', 'name email')
       .populate('likes', 'name')
       .lean()
 
@@ -42,8 +40,6 @@ router.get('/favorites', sessionAuthMiddleware, async (req, res) => {
       _id: { $in: user.favourites || [] }
     })
       .populate('user', 'name')
-      .populate('comments.user', 'name email')
-      .populate('comments.replies.user', 'name email')
       .populate('likes', 'name')
       .lean()
 

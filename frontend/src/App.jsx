@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import axios from 'axios'
 import {
   createUserWithEmailAndPassword,
@@ -44,8 +44,11 @@ function getRecipeDate(recipe) {
 }
 
 function App() {
+  const resultsRef = useRef(null)
+
   const [recipes, setRecipes] = useState([])
   const [favourites, setFavourites] = useState([])
+  const pendingFavouriteIds = useRef(new Set())
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('All')
   const [sortBy, setSortBy] = useState('newest')
@@ -104,6 +107,15 @@ function App() {
   })
 
   const categories = ['All', 'Breakfast', 'Lunch', 'Dinner', 'Dessert']
+
+  function handleSearchSubmit(e) {
+    e.preventDefault()
+
+    resultsRef.current?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start'
+    })
+  }
 
   useEffect(() => {
     fetchRecipes()
@@ -936,12 +948,30 @@ function App() {
   }
 
   async function handleToggleFavourite(recipeId) {
-    const token = await getAppToken()
-
-    if (!user || !token) {
+    if (!user) {
       showToast('Please login to save favourite recipes.', 'error')
       return
     }
+
+    // Prevent duplicate requests for the same recipe.
+    if (pendingFavouriteIds.current.has(recipeId)) return
+    pendingFavouriteIds.current.add(recipeId)
+
+    const token = await getAppToken()
+    if (!token) {
+      pendingFavouriteIds.current.delete(recipeId)
+      showToast('Please login again to save favourite recipes.', 'error')
+      return
+    }
+
+    const wasFavourite = favourites.includes(recipeId)
+
+    // Update the heart immediately; revert it if the server rejects the change.
+    setFavourites((previous) =>
+      wasFavourite
+        ? previous.filter((id) => id !== recipeId)
+        : [...previous, recipeId]
+    )
 
     try {
       const response = await axios.post(
@@ -954,21 +984,30 @@ function App() {
         }
       )
 
-      if (response.data.isFavourite) {
-        setFavourites((previous) => [...previous, recipeId])
-      } else {
-        setFavourites((previous) =>
-          previous.filter((id) => id !== recipeId)
-        )
-      }
+      // Use the server's final state as the source of truth.
+      setFavourites((previous) => {
+        const withoutRecipe = previous.filter((id) => id !== recipeId)
+        return response.data.isFavourite
+          ? [...withoutRecipe, recipeId]
+          : withoutRecipe
+      })
 
       showToast(response.data.message)
     } catch (error) {
       console.error('Favourite error:', error)
+
+      // Roll back the optimistic change if the request fails.
+      setFavourites((previous) => {
+        const withoutRecipe = previous.filter((id) => id !== recipeId)
+        return wasFavourite ? [...withoutRecipe, recipeId] : withoutRecipe
+      })
+
       showToast(
         error.response?.data?.message || 'Unable to update favourite.',
         'error'
       )
+    } finally {
+      pendingFavouriteIds.current.delete(recipeId)
     }
   }
 
@@ -1949,10 +1988,26 @@ function App() {
               <span className="eyebrow">FIND YOUR NEXT FAVOURITE</span>
               <h1>Every recipe has<br /><em>a story to share.</em></h1>
               <p className="subtitle">Explore simple, delicious ideas. Save the ones you love and share your own creations.</p>
-              <form className="search-form" onSubmit={e => e.preventDefault()}>
+              <form className="search-form" onSubmit={handleSearchSubmit}>
                 <span className="search-icon">⌕</span>
-                <input type="search" placeholder="Search dishes, ingredients..." value={search} onChange={e => setSearch(e.target.value)} />
-                {search && <button type="button" className="clear-search" onClick={() => setSearch('')}>Clear</button>}
+                <input
+                  type="search"
+                  placeholder="Search dishes, ingredients..."
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                />
+                {search && (
+                  <button
+                    type="button"
+                    className="clear-search"
+                    onClick={() => setSearch('')}
+                  >
+                    Clear
+                  </button>
+                )}
+                <button type="submit" className="clear-search">
+                  Search
+                </button>
               </form>
               <p className="search-count">{filteredRecipes.length} recipes to explore</p>
             </div>
@@ -1961,7 +2016,7 @@ function App() {
               <div className="hero-note"><strong>Cook something lovely</strong><span>Discover · Save · Share</span></div>
             </div>
           </section>}
-      <section className="recipe-section">
+      <section className="recipe-section" ref={resultsRef}>
         {page === 'my-recipes' && (
           <div className="section-heading">
             <h2>My Recipes</h2>
