@@ -7,7 +7,10 @@ import {
   updateProfile,
   onAuthStateChanged,
   signOut,
-  sendPasswordResetEmail
+  sendPasswordResetEmail,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup
 } from 'firebase/auth'
 import { auth, googleProvider } from './firebase'
 import './App.css'
@@ -61,10 +64,35 @@ function App() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [ratingLoading, setRatingLoading] = useState(false)
+  const [likeLoading, setLikeLoading] = useState(false)
+  const [comments, setComments] = useState([])
+  const [commentText, setCommentText] = useState('')
+  const [commentsLoading, setCommentsLoading] = useState(false)
+  const [commentSaving, setCommentSaving] = useState(false)
+  const [replyTexts, setReplyTexts] = useState({})
+  const [activeReplyCommentId, setActiveReplyCommentId] = useState(null)
+  const [replySaving, setReplySaving] = useState(false)
+  const [selectedImageFile, setSelectedImageFile] = useState(null)
+  const [imagePreview, setImagePreview] = useState('')
 
   const [toast, setToast] = useState(null)
 
   const [user, setUser] = useState(null)
+  const [twoFactorRequired, setTwoFactorRequired] = useState(false)
+  const [twoFactorCode, setTwoFactorCode] = useState('')
+  const [twoFactorSetupQr, setTwoFactorSetupQr] = useState('')
+  const [twoFactorSetupCode, setTwoFactorSetupCode] = useState('')
+  const [showTwoFactorSetup, setShowTwoFactorSetup] = useState(false)
+  const [twoFactorLoading, setTwoFactorLoading] = useState(false)
+  const [recoveryCode, setRecoveryCode] = useState('')
+  const [useRecoveryCode, setUseRecoveryCode] = useState(false)
+  const [recoveryCodes, setRecoveryCodes] = useState([])
+  const [showRecoveryCodes, setShowRecoveryCodes] = useState(false)
+  const [showRegenerateRecovery, setShowRegenerateRecovery] = useState(false)
+  const [recoveryVerifyCode, setRecoveryVerifyCode] = useState('')
+  const [showDisableTwoFactor, setShowDisableTwoFactor] = useState(false)
+  const [disablePassword, setDisablePassword] = useState('')
+  const [disableCode, setDisableCode] = useState('')
 
   const [authMode, setAuthMode] = useState('login')
   const [page, setPage] = useState('home')
@@ -81,40 +109,148 @@ function App() {
     fetchRecipes()
   }, [])
 
-  // Keep the app in sync with Firebase login status.
+  // Restore an existing app session without starting a new login on page refresh.
+  // A pending 2FA challenge is kept in sessionStorage for the current browser tab.
   useEffect(() => {
+    let active = true
+    let authAttempt = 0
+    let firstAuthCallback = true
+
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      const isInitialCallback = firstAuthCallback
+      firstAuthCallback = false
+
+      const currentAttempt = ++authAttempt
+      const isCurrent = () => active && currentAttempt === authAttempt
+
       if (!firebaseUser) {
         localStorage.removeItem('token')
         localStorage.removeItem('user')
+        sessionStorage.removeItem('recipebook_2fa_pending')
+
+        if (!isCurrent()) return
+
         setUser(null)
+        setFavourites([])
+        setTwoFactorRequired(false)
+        setTwoFactorCode('')
+        setRecoveryCode('')
+        setUseRecoveryCode(false)
+        setPage('home')
         return
       }
 
-      try {
-        const token = await firebaseUser.getIdToken()
+      const savedToken = localStorage.getItem('token')
+      const savedUser = localStorage.getItem('user')
 
-        const response = await axios.post(
-          `${AUTH_URL}/sync`,
-          {},
-          {
-            headers: {
-              Authorization: `Bearer ${token}`
+      // First, validate a previously verified RecipeBook session.
+      if (savedToken && savedUser) {
+        try {
+          await axios.get(`${API_URL}/favorites`, {
+            headers: { Authorization: `Bearer ${savedToken}` }
+          })
+
+          if (!isCurrent()) return
+
+          setUser(JSON.parse(savedUser))
+          setTwoFactorRequired(false)
+          setTwoFactorCode('')
+          setRecoveryCode('')
+          setUseRecoveryCode(false)
+          sessionStorage.removeItem('recipebook_2fa_pending')
+          setPage('home')
+          return
+        } catch (sessionError) {
+          const status = sessionError.response?.status
+
+          if (status === 401 || status === 403) {
+            localStorage.removeItem('token')
+            localStorage.removeItem('user')
+          } else {
+            if (!isCurrent()) return
+
+            try {
+              setUser(JSON.parse(savedUser))
+            } catch {
+              setUser(null)
             }
-          }
-        )
 
-        localStorage.setItem('token', token)
-        localStorage.setItem('user', JSON.stringify(response.data.user))
-        setUser(response.data.user)
+            showToast('Unable to validate your session. Please check your connection.', 'error')
+            return
+          }
+        }
+      }
+
+      // Restore an unfinished 2FA challenge only if the user actually started login.
+      if (isInitialCallback) {
+        const pendingTwoFactor =
+          sessionStorage.getItem('recipebook_2fa_pending') === 'true'
+
+        if (pendingTwoFactor) {
+          if (!isCurrent()) return
+          setTwoFactorRequired(true)
+          setPage('two-factor')
+          return
+        }
+
+        // Firebase may remember a previous login even when RecipeBook has no
+        // verified app session. Do not silently start another login on refresh.
+        await signOut(auth)
+        return
+      }
+
+      // This is a new sign-in event, so it is safe to request a RecipeBook session.
+      try {
+        const firebaseToken = await firebaseUser.getIdToken()
+        if (!isCurrent()) return
+
+        await axios.post(`${AUTH_URL}/sync`, {}, {
+          headers: { Authorization: `Bearer ${firebaseToken}` }
+        })
+
+        const sessionResponse = await axios.post(`${AUTH_URL}/session`, {}, {
+          headers: { Authorization: `Bearer ${firebaseToken}` }
+        })
+
+        if (!isCurrent()) return
+
+        localStorage.setItem('token', sessionResponse.data.token)
+        localStorage.setItem('user', JSON.stringify(sessionResponse.data.user))
+        sessionStorage.removeItem('recipebook_2fa_pending')
+
+        setUser(sessionResponse.data.user)
+        setTwoFactorRequired(false)
+        setTwoFactorCode('')
+        setRecoveryCode('')
+        setUseRecoveryCode(false)
+        setPage('home')
       } catch (error) {
-        console.error('Unable to sync Firebase user:', error)
-        showToast('Unable to load your account. Please sign in again.', 'error')
+        if (!isCurrent()) return
+
+        if (error.response?.data?.requiresTwoFactor) {
+          localStorage.removeItem('token')
+          localStorage.removeItem('user')
+          sessionStorage.setItem('recipebook_2fa_pending', 'true')
+
+          setUser(null)
+          setTwoFactorRequired(true)
+          setPage('two-factor')
+          return
+        }
+
+        console.error('Unable to complete login:', error)
+        showToast(
+          error.response?.data?.message || 'Unable to load your account. Please sign in again.',
+          'error'
+        )
         await signOut(auth)
       }
     })
 
-    return () => unsubscribe()
+    return () => {
+      active = false
+      unsubscribe()
+    }
   }, [])
 
   useEffect(() => {
@@ -124,6 +260,12 @@ function App() {
       setFavourites([])
     }
   }, [user])
+
+  useEffect(() => {
+    if (page === 'recipe' && selectedRecipe?._id) {
+      fetchComments(selectedRecipe._id)
+    }
+  }, [page, selectedRecipe?._id])
 
   useEffect(() => {
     setVisibleCount(12)
@@ -158,10 +300,286 @@ function App() {
     setToast({ message, type })
   }
 
-  // Get a fresh Firebase token whenever a protected API is called.
+  // Protected recipe APIs use the app session token, not the Firebase token.
+  async function getAppToken() {
+    return localStorage.getItem('token')
+  }
+
+  // Firebase token is used only for first-factor identity endpoints.
   async function getFirebaseToken() {
     if (!auth.currentUser) return null
     return await auth.currentUser.getIdToken()
+  }
+
+  async function handleVerifyTwoFactor(e) {
+    e.preventDefault()
+
+    if (useRecoveryCode) {
+      if (!recoveryCode.trim()) {
+        showToast('Enter one of your recovery codes.', 'error')
+        return
+      }
+    } else if (!/^\d{6}$/.test(twoFactorCode)) {
+      showToast('Enter a valid 6-digit authenticator code.', 'error')
+      return
+    }
+
+    try {
+      setTwoFactorLoading(true)
+      const firebaseToken = await getFirebaseToken()
+
+      const response = await axios.post(
+        `${AUTH_URL}/session`,
+        useRecoveryCode
+          ? { recoveryCode: recoveryCode.trim() }
+          : { code: twoFactorCode },
+        {
+          headers: {
+            Authorization: `Bearer ${firebaseToken}`
+          }
+        }
+      )
+
+      localStorage.setItem('token', response.data.token)
+      localStorage.setItem('user', JSON.stringify(response.data.user))
+      sessionStorage.removeItem('recipebook_2fa_pending')
+      setUser(response.data.user)
+      setTwoFactorRequired(false)
+      setTwoFactorCode('')
+      setRecoveryCode('')
+      setUseRecoveryCode(false)
+      setPage('home')
+
+      if (useRecoveryCode) {
+        showToast(`Login successful. ${response.data.remainingRecoveryCodes} recovery codes remain.`)
+      } else {
+        showToast('Login successful.')
+      }
+    } catch (error) {
+      showToast(
+        error.response?.data?.message || 'Verification failed. Please try again.',
+        'error'
+      )
+    } finally {
+      setTwoFactorLoading(false)
+    }
+  }
+
+  async function handleStartTwoFactorSetup() {
+    try {
+      setTwoFactorLoading(true)
+      const firebaseToken = await getFirebaseToken()
+
+      const response = await axios.post(
+        `${AUTH_URL}/2fa/setup`,
+        {},
+        {
+          headers: {
+            Authorization: `Bearer ${firebaseToken}`
+          }
+        }
+      )
+
+      setTwoFactorSetupQr(response.data.qrCode)
+      setTwoFactorSetupCode('')
+      setShowTwoFactorSetup(true)
+      setProfileOpen(false)
+    } catch (error) {
+      showToast(
+        error.response?.data?.message || 'Unable to start two-factor setup.',
+        'error'
+      )
+    } finally {
+      setTwoFactorLoading(false)
+    }
+  }
+
+  async function handleEnableTwoFactor(e) {
+    e.preventDefault()
+
+    if (!/^\d{6}$/.test(twoFactorSetupCode)) {
+      showToast('Enter a valid 6-digit authenticator code.', 'error')
+      return
+    }
+
+    try {
+      setTwoFactorLoading(true)
+      const firebaseToken = await getFirebaseToken()
+
+      const response = await axios.post(
+        `${AUTH_URL}/2fa/enable`,
+        { code: twoFactorSetupCode },
+        {
+          headers: {
+            Authorization: `Bearer ${firebaseToken}`
+          }
+        }
+      )
+
+      const updatedUser = { ...user, totpEnabled: true }
+      setUser(updatedUser)
+      localStorage.setItem('user', JSON.stringify(updatedUser))
+      setShowTwoFactorSetup(false)
+      setTwoFactorSetupQr('')
+      setTwoFactorSetupCode('')
+
+      // Recovery codes are shown only once.
+      setRecoveryCodes(response.data.recoveryCodes || [])
+      setShowRecoveryCodes(true)
+      showToast('Two-factor authentication enabled.')
+    } catch (error) {
+      showToast(
+        error.response?.data?.message || 'Unable to enable two-factor authentication.',
+        'error'
+      )
+    } finally {
+      setTwoFactorLoading(false)
+    }
+  }
+
+  function closeRecoveryCodes() {
+    setShowRecoveryCodes(false)
+    setRecoveryCodes([])
+  }
+
+  async function handleRegenerateRecoveryCodes(e) {
+    e.preventDefault()
+
+    if (!/^\d{6}$/.test(recoveryVerifyCode)) {
+      showToast('Enter your 6-digit authenticator code.', 'error')
+      return
+    }
+
+    try {
+      setTwoFactorLoading(true)
+      const firebaseToken = await getFirebaseToken()
+      const response = await axios.post(
+        `${AUTH_URL}/2fa/recovery-codes`,
+        { code: recoveryVerifyCode },
+        { headers: { Authorization: `Bearer ${firebaseToken}` } }
+      )
+
+      setRecoveryCodes(response.data.recoveryCodes || [])
+      setShowRegenerateRecovery(false)
+      setRecoveryVerifyCode('')
+      setShowRecoveryCodes(true)
+      setProfileOpen(false)
+      showToast('New recovery codes generated. Previous codes are invalid.')
+    } catch (error) {
+      showToast(
+        error.response?.data?.message || 'Unable to generate new recovery codes.',
+        'error'
+      )
+    } finally {
+      setTwoFactorLoading(false)
+    }
+  }
+
+  async function handleDisableTwoFactor(e) {
+    e.preventDefault()
+
+    if (!/^\d{6}$/.test(disableCode)) {
+      showToast('Enter your 6-digit authenticator code.', 'error')
+      return
+    }
+
+    const firebaseUser = auth.currentUser
+    if (!firebaseUser) {
+      showToast('Please sign in again before changing security settings.', 'error')
+      return
+    }
+
+    try {
+      setTwoFactorLoading(true)
+
+      const providers = firebaseUser.providerData.map((provider) => provider.providerId)
+      if (providers.includes('password')) {
+        if (!disablePassword) {
+          showToast('Enter your account password to continue.', 'error')
+          return
+        }
+        const credential = EmailAuthProvider.credential(firebaseUser.email, disablePassword)
+        await reauthenticateWithCredential(firebaseUser, credential)
+      } else if (providers.includes('google.com')) {
+        await reauthenticateWithPopup(firebaseUser, googleProvider)
+      } else {
+        showToast('Your sign-in provider does not support reauthentication here.', 'error')
+        return
+      }
+
+      const firebaseToken = await firebaseUser.getIdToken(true)
+      const response = await axios.post(
+        `${AUTH_URL}/2fa/disable`,
+        { code: disableCode },
+        { headers: { Authorization: `Bearer ${firebaseToken}` } }
+      )
+
+      const updatedUser = { ...user, totpEnabled: false }
+      setUser(updatedUser)
+      localStorage.setItem('user', JSON.stringify(updatedUser))
+      setShowDisableTwoFactor(false)
+      setDisablePassword('')
+      setDisableCode('')
+      setProfileOpen(false)
+      showToast(response.data?.message || 'Two-factor authentication disabled.')
+    } catch (error) {
+      console.error('Disable two-factor error:', error)
+      showToast(
+        error.response?.data?.message ||
+          (error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential'
+            ? 'The password is incorrect.'
+            : 'Unable to disable two-factor authentication. Please try again.'),
+        'error'
+      )
+    } finally {
+      setTwoFactorLoading(false)
+    }
+  }
+
+  // Convert stored relative GridFS paths into complete image URLs.
+  function getImageSrc(image) {
+    if (!image) return ''
+
+    if (/^https?:\/\//i.test(image) || image.startsWith('data:') || image.startsWith('blob:')) {
+      return image
+    }
+
+    return `${BASE_URL}${image.startsWith('/') ? '' : '/'}${image}`
+  }
+
+  function handleImageChange(e) {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    if (!file.type.startsWith('image/')) {
+      showToast('Please select an image file.', 'error')
+      e.target.value = ''
+      return
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Image must be smaller than 5 MB.', 'error')
+      e.target.value = ''
+      return
+    }
+
+    setSelectedImageFile(file)
+    setImagePreview(URL.createObjectURL(file))
+  }
+
+  async function uploadRecipeImage(token) {
+    if (!selectedImageFile) return newRecipe.image
+
+    const formData = new FormData()
+    formData.append('image', selectedImageFile)
+
+    const response = await axios.post(`${API_URL}/images`, formData, {
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    })
+
+    return response.data.image
   }
 
   async function fetchRecipes() {
@@ -179,7 +597,7 @@ function App() {
   }
 
   async function fetchFavourites() {
-    const token = await getFirebaseToken()
+    const token = await getAppToken()
 
     if (!token) {
       setFavourites([])
@@ -200,8 +618,301 @@ function App() {
     }
   }
 
+  async function fetchComments(recipeId) {
+    setCommentsLoading(true)
+
+    try {
+      const response = await axios.get(`${API_URL}/${recipeId}/comments`)
+      const recipeComments = response.data.comments || []
+      setComments(recipeComments)
+    } catch (error) {
+      console.error('Error fetching comments:', error)
+      showToast('Unable to load comments.', 'error')
+    } finally {
+      setCommentsLoading(false)
+    }
+  }
+
+  async function handleAddComment(e) {
+    e.preventDefault()
+
+    const text = commentText.trim()
+    if (!text) {
+      showToast('Please enter a comment.', 'error')
+      return
+    }
+
+    const token = await getAppToken()
+    if (!user || !token || !selectedRecipe) {
+      showToast('Please login to add a comment.', 'error')
+      return
+    }
+
+    setCommentSaving(true)
+
+    try {
+      await axios.post(
+        `${API_URL}/${selectedRecipe._id}/comments`,
+        { text },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        }
+      )
+
+      setCommentText('')
+      await fetchComments(selectedRecipe._id)
+      showToast('Comment added successfully.')
+    } catch (error) {
+      console.error('Add comment error:', error)
+      showToast(
+        error.response?.data?.message || 'Unable to add comment.',
+        'error'
+      )
+    } finally {
+      setCommentSaving(false)
+    }
+  }
+
+  async function handleDeleteComment(commentId) {
+    if (!selectedRecipe) return
+
+    const token = await getAppToken()
+    if (!user || !token) {
+      showToast('Please login to delete your comment.', 'error')
+      return
+    }
+
+    try {
+      await axios.delete(
+        `${API_URL}/${selectedRecipe._id}/comments/${commentId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        }
+      )
+
+      await fetchComments(selectedRecipe._id)
+      showToast('Comment deleted successfully.')
+    } catch (error) {
+      console.error('Delete comment error:', error)
+      showToast(
+        error.response?.data?.message || 'Unable to delete comment.',
+        'error'
+      )
+    }
+  }
+
+  async function handleAddReply(e, commentId) {
+    e.preventDefault()
+
+    const text = (replyTexts[commentId] || '').trim()
+    if (!text) {
+      showToast('Please enter a reply.', 'error')
+      return
+    }
+
+    const token = await getAppToken()
+    if (!user || !token || !selectedRecipe) {
+      showToast('Please login to reply.', 'error')
+      return
+    }
+
+    setReplySaving(true)
+
+    try {
+      await axios.post(
+        `${API_URL}/${selectedRecipe._id}/comments/${commentId}/replies`,
+        { text },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        }
+      )
+
+      setReplyTexts((previous) => ({ ...previous, [commentId]: '' }))
+      setActiveReplyCommentId(null)
+      await fetchComments(selectedRecipe._id)
+      showToast('Reply added successfully.')
+    } catch (error) {
+      console.error('Add reply error:', error)
+      showToast(
+        error.response?.data?.message || 'Unable to add reply.',
+        'error'
+      )
+    } finally {
+      setReplySaving(false)
+    }
+  }
+
+  async function handleDeleteReply(commentId, replyId) {
+    if (!selectedRecipe) return
+
+    const token = await getAppToken()
+    if (!user || !token) {
+      showToast('Please login to delete your reply.', 'error')
+      return
+    }
+
+    try {
+      await axios.delete(
+        `${API_URL}/${selectedRecipe._id}/comments/${commentId}/replies/${replyId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        }
+      )
+
+      await fetchComments(selectedRecipe._id)
+      showToast('Reply deleted successfully.')
+    } catch (error) {
+      console.error('Delete reply error:', error)
+      showToast(
+        error.response?.data?.message || 'Unable to delete reply.',
+        'error'
+      )
+    }
+  }
+
+  function isReplyOwner(reply) {
+    if (!user || !reply?.user) return false
+
+    const replyUserId =
+      typeof reply.user === 'object'
+        ? reply.user._id || reply.user.id
+        : reply.user
+
+    return String(replyUserId) === String(user.id)
+  }
+
+  function isCommentOwner(comment) {
+    if (!user || !comment.user) return false
+
+    const commentUserId =
+      typeof comment.user === 'object'
+        ? comment.user._id
+        : comment.user
+
+    return String(commentUserId) === String(user.id)
+  }
+
   function isFavourite(recipeId) {
     return favourites.includes(recipeId)
+  }
+
+  // Supports likes stored as either user IDs or populated user objects.
+  function getLikeUserId(like) {
+    return like && typeof like === 'object' ? like._id || like.id : like
+  }
+
+  function isLiked(recipe) {
+    if (!user || !recipe) return false
+
+    return (recipe.likes || []).some(
+      (like) => String(getLikeUserId(like)) === String(user.id)
+    )
+  }
+
+  function getLikeCount(recipe) {
+    return Array.isArray(recipe?.likes) ? recipe.likes.length : 0
+  }
+
+  async function handleToggleLike(recipe) {
+    if (!user) {
+      showToast('Please login to like recipes.', 'error')
+      return
+    }
+
+    if (isOwner(recipe)) {
+      showToast('You cannot like your own recipe.', 'error')
+      return
+    }
+
+    if (likeLoading) return
+
+    const token = await getAppToken()
+    if (!token) {
+      showToast('Please login again to like this recipe.', 'error')
+      return
+    }
+
+    setLikeLoading(true)
+
+    try {
+      const response = await axios.post(
+        `${API_URL}/${recipe._id}/like`,
+        {},
+        {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        }
+      )
+
+      const updatedLikes = response.data.likes
+
+      // The API may return either the likes array or only the count.
+      // When it returns a count, update the current user's like locally.
+      setRecipes((previous) =>
+        previous.map((item) => {
+          if (item._id !== recipe._id) return item
+
+          let likes = Array.isArray(item.likes) ? [...item.likes] : []
+          const alreadyLiked = likes.some(
+            (like) => String(getLikeUserId(like)) === String(user.id)
+          )
+
+          if (Array.isArray(updatedLikes)) {
+            likes = updatedLikes
+          } else if (response.data.isLiked && !alreadyLiked) {
+            likes.push(user.id)
+          } else if (!response.data.isLiked && alreadyLiked) {
+            likes = likes.filter(
+              (like) => String(getLikeUserId(like)) !== String(user.id)
+            )
+          }
+
+          return { ...item, likes }
+        })
+      )
+
+      if (selectedRecipe?._id === recipe._id) {
+        setSelectedRecipe((previous) => {
+          if (!previous) return previous
+
+          let likes = Array.isArray(previous.likes) ? [...previous.likes] : []
+          const alreadyLiked = likes.some(
+            (like) => String(getLikeUserId(like)) === String(user.id)
+          )
+
+          if (Array.isArray(updatedLikes)) {
+            likes = updatedLikes
+          } else if (response.data.isLiked && !alreadyLiked) {
+            likes.push(user.id)
+          } else if (!response.data.isLiked && alreadyLiked) {
+            likes = likes.filter(
+              (like) => String(getLikeUserId(like)) !== String(user.id)
+            )
+          }
+
+          return { ...previous, likes }
+        })
+      }
+
+      showToast(response.data.message || (response.data.isLiked ? 'Recipe liked.' : 'Like removed.'))
+    } catch (error) {
+      console.error('Like error:', error)
+      showToast(
+        error.response?.data?.message || 'Unable to update like.',
+        'error'
+      )
+    } finally {
+      setLikeLoading(false)
+    }
   }
 
   function getAverageRating(recipe) {
@@ -225,7 +936,7 @@ function App() {
   }
 
   async function handleToggleFavourite(recipeId) {
-    const token = await getFirebaseToken()
+    const token = await getAppToken()
 
     if (!user || !token) {
       showToast('Please login to save favourite recipes.', 'error')
@@ -262,7 +973,7 @@ function App() {
   }
 
   async function handleRating(recipeId, rating) {
-    const token = await getFirebaseToken()
+    const token = await getAppToken()
 
     if (!user || !token) {
       showToast('Please login to rate recipes.', 'error')
@@ -332,10 +1043,8 @@ function App() {
           authData.password
         )
 
-        showToast('Login successful.')
       }
 
-      setPage('home')
       setAuthData({
         name: '',
         email: '',
@@ -359,9 +1068,9 @@ function App() {
 
   async function handleGoogleLogin() {
     try {
+      // Firebase sign-in triggers the auth listener, which completes
+      // RecipeBook session creation or requests the second-factor code.
       await signInWithPopup(auth, googleProvider)
-      setPage('home')
-      showToast('Google login successful.')
     } catch (error) {
       console.error('Google login error:', error)
 
@@ -421,8 +1130,16 @@ function App() {
 
       localStorage.removeItem('token')
       localStorage.removeItem('user')
+      sessionStorage.removeItem('recipebook_2fa_pending')
 
       setUser(null)
+      setTwoFactorRequired(false)
+      setTwoFactorCode('')
+      setRecoveryCode('')
+      setUseRecoveryCode(false)
+      setShowDisableTwoFactor(false)
+      setDisablePassword('')
+      setDisableCode('')
       setFavourites([])
       setShowForm(false)
       setSelectedRecipe(null)
@@ -533,20 +1250,28 @@ function App() {
       return
     }
 
-    const recipe = {
-      ...newRecipe,
-      name: newRecipe.name.trim(),
-      time: newRecipe.time.trim(),
-      instructions: newRecipe.instructions.trim(),
-      servings: Number(newRecipe.servings),
-      ingredients
-    }
+    const token = await getAppToken()
 
-    const token = await getFirebaseToken()
+    if (!token) {
+      showToast('Please login again before saving your recipe.', 'error')
+      return
+    }
 
     setSaving(true)
 
     try {
+      const image = await uploadRecipeImage(token)
+
+      const recipe = {
+        ...newRecipe,
+        image,
+        name: newRecipe.name.trim(),
+        time: newRecipe.time.trim(),
+        instructions: newRecipe.instructions.trim(),
+        servings: Number(newRecipe.servings),
+        ingredients
+      }
+
       const config = {
         headers: {
           Authorization: `Bearer ${token}`
@@ -567,6 +1292,8 @@ function App() {
       }
 
       setNewRecipe(emptyRecipe)
+      setSelectedImageFile(null)
+      setImagePreview('')
       setEditingRecipeId(null)
       setShowForm(false)
       setPage(returnPage)
@@ -597,6 +1324,8 @@ function App() {
       servings: recipe.servings || 2
     })
 
+    setSelectedImageFile(null)
+    setImagePreview(getImageSrc(recipe.image))
     setEditingRecipeId(recipe._id)
     setSelectedRecipe(null)
     setReturnPage(page === 'recipe' ? returnPage : page)
@@ -611,7 +1340,7 @@ function App() {
 
     if (!confirmed) return
 
-    const token = await getFirebaseToken()
+    const token = await getAppToken()
 
     try {
       await axios.delete(`${API_URL}/${id}`, {
@@ -647,6 +1376,8 @@ function App() {
     setShowForm(false)
     setEditingRecipeId(null)
     setNewRecipe(emptyRecipe)
+    setSelectedImageFile(null)
+    setImagePreview('')
     setPage(returnPage)
   }
 
@@ -657,11 +1388,18 @@ function App() {
 
   async function confirmDeleteAccount() {
     try {
-      const token = await getFirebaseToken()
+      const firebaseToken = await getFirebaseToken()
+      const appToken = await getAppToken()
+
+      if (!firebaseToken || !appToken) {
+        showToast('Please sign in again before deleting your account.', 'error')
+        return
+      }
 
       await axios.delete(`${AUTH_URL}/delete-account`, {
         headers: {
-          Authorization: `Bearer ${token}`
+          Authorization: `Bearer ${firebaseToken}`,
+          'X-App-Session': appToken
         }
       })
 
@@ -783,6 +1521,8 @@ function App() {
               <button className="primary-button nav-add" onClick={() => {
                 setReturnPage(['home', 'my-recipes', 'favourites'].includes(page) ? page : 'home')
                 setNewRecipe(emptyRecipe)
+                setSelectedImageFile(null)
+                setImagePreview('')
                 setEditingRecipeId(null)
                 setShowForm(true)
                 setPage('add')
@@ -814,6 +1554,33 @@ function App() {
                       setPage('home')
                       setProfileOpen(false)
                     }}>All recipes</button>
+                    <p className="two-factor-status">
+                      Two-factor authentication: <strong>{user.totpEnabled ? 'Enabled' : 'Disabled'}</strong>
+                    </p>
+                    {!user.totpEnabled && (
+                      <button onClick={handleStartTwoFactorSetup} disabled={twoFactorLoading}>
+                        Enable two-factor authentication
+                      </button>
+                    )}
+                    {user.totpEnabled && (
+                      <>
+                        <button onClick={() => {
+                          setRecoveryVerifyCode('')
+                          setShowRegenerateRecovery(true)
+                          setProfileOpen(false)
+                        }}>
+                          Generate new recovery codes
+                        </button>
+                        <button className="delete-account-button" onClick={() => {
+                          setDisablePassword('')
+                          setDisableCode('')
+                          setShowDisableTwoFactor(true)
+                          setProfileOpen(false)
+                        }}>
+                          Disable two-factor authentication
+                        </button>
+                      </>
+                    )}
                     <button onClick={handleChangePassword}>Change password</button>
                     <button className="delete-account-button" onClick={handleDeleteAccount}>Delete account</button>
                     <button onClick={handleLogout}>Log out</button>
@@ -835,6 +1602,243 @@ function App() {
           )}
         </div>
       </nav>
+
+      {showDisableTwoFactor && (
+        <div className="confirm-overlay">
+          <div className="confirm-box two-factor-box" role="dialog" aria-modal="true">
+            <h2>Disable two-factor authentication?</h2>
+            <p>
+              This will remove the extra verification step from your account and invalidate all unused recovery codes.
+              Confirm your identity before continuing.
+            </p>
+            <form onSubmit={handleDisableTwoFactor}>
+              {auth.currentUser?.providerData.some((provider) => provider.providerId === 'password') && (
+                <label>
+                  Account password
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    value={disablePassword}
+                    onChange={(e) => setDisablePassword(e.target.value)}
+                    placeholder="Enter your password"
+                    required
+                  />
+                </label>
+              )}
+              {auth.currentUser?.providerData.some((provider) => provider.providerId === 'google.com') &&
+                !auth.currentUser?.providerData.some((provider) => provider.providerId === 'password') && (
+                  <p>You will be asked to confirm your Google account in a popup.</p>
+                )}
+              <label>
+                Authenticator code
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength="6"
+                  value={disableCode}
+                  onChange={(e) => setDisableCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="Enter 6-digit code"
+                  required
+                />
+              </label>
+              <div className="confirm-buttons">
+                <button
+                  type="button"
+                  className="cancel-button"
+                  onClick={() => {
+                    setShowDisableTwoFactor(false)
+                    setDisablePassword('')
+                    setDisableCode('')
+                  }}
+                >Cancel</button>
+                <button type="submit" className="primary-button" disabled={twoFactorLoading}>
+                  {twoFactorLoading ? 'Disabling...' : 'Confirm and disable'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showRegenerateRecovery && (
+        <div className="confirm-overlay">
+          <div className="confirm-box two-factor-box" role="dialog" aria-modal="true">
+            <h2>Generate new recovery codes</h2>
+            <p>Enter your current Google Authenticator code. All previously generated recovery codes will stop working.</p>
+            <form onSubmit={handleRegenerateRecoveryCodes}>
+              <label>
+                Authenticator code
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength="6"
+                  value={recoveryVerifyCode}
+                  onChange={(e) => setRecoveryVerifyCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="Enter 6-digit code"
+                  required
+                />
+              </label>
+              <div className="confirm-buttons">
+                <button type="button" className="cancel-button" onClick={() => setShowRegenerateRecovery(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="primary-button" disabled={twoFactorLoading}>
+                  {twoFactorLoading ? 'Generating...' : 'Generate codes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showRecoveryCodes && (
+        <div className="confirm-overlay">
+          <div className="confirm-box two-factor-box" role="dialog" aria-modal="true">
+            <h2>Save your recovery codes</h2>
+            <p>
+              Store these codes somewhere safe. Each code can be used only once
+              if you cannot access Google Authenticator. They will not be shown again.
+            </p>
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+              gap: '10px',
+              margin: '18px 0',
+              padding: '16px',
+              background: '#f7f3ed',
+              borderRadius: '10px'
+            }}>
+              {recoveryCodes.map((code) => (
+                <code key={code} style={{ fontSize: '14px', fontWeight: 700, textAlign: 'center' }}>
+                  {code}
+                </code>
+              ))}
+            </div>
+            <p><strong>Important:</strong> Save all codes before closing this window.</p>
+            <div className="confirm-buttons">
+              <button
+                type="button"
+                className="primary-button"
+                onClick={closeRecoveryCodes}
+                disabled={recoveryCodes.length === 0}
+              >
+                I have saved my codes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showTwoFactorSetup && (
+        <div className="confirm-overlay">
+          <div className="confirm-box two-factor-box" role="dialog" aria-modal="true">
+            <h2>Set up two-factor authentication</h2>
+            <p>Scan this QR code with Google Authenticator, then enter the 6-digit code shown in the app.</p>
+            {twoFactorSetupQr && (
+              <img
+                src={twoFactorSetupQr}
+                alt="Google Authenticator setup QR code"
+                style={{ display: 'block', width: '220px', maxWidth: '100%', margin: '16px auto' }}
+              />
+            )}
+            <form onSubmit={handleEnableTwoFactor}>
+              <label>
+                Authenticator code
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength="6"
+                  value={twoFactorSetupCode}
+                  onChange={(e) => setTwoFactorSetupCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="Enter 6-digit code"
+                  required
+                />
+              </label>
+              <div className="confirm-buttons">
+                <button
+                  type="button"
+                  className="cancel-button"
+                  onClick={() => {
+                    setShowTwoFactorSetup(false)
+                    setTwoFactorSetupQr('')
+                    setTwoFactorSetupCode('')
+                  }}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="primary-button" disabled={twoFactorLoading}>
+                  {twoFactorLoading ? 'Verifying...' : 'Verify and enable'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {page === 'two-factor' && twoFactorRequired && (
+        <main className="auth-page two-factor-page">
+          <section className="auth-panel two-factor-panel">
+            <form className="auth-form two-factor-form" onSubmit={handleVerifyTwoFactor}>
+              <span className="eyebrow">SECOND STEP</span>
+              <h2>Two-factor verification</h2>
+              <p className="form-intro">
+                {useRecoveryCode
+                  ? 'Enter one of the recovery codes you saved when enabling two-factor authentication.'
+                  : 'Enter the 6-digit code from Google Authenticator to continue to RecipeBook.'}
+              </p>
+              <label>
+                {useRecoveryCode ? 'Recovery code' : 'Authentication code'}
+                <input
+                  type="text"
+                  inputMode={useRecoveryCode ? 'text' : 'numeric'}
+                  autoComplete="one-time-code"
+                  maxLength={useRecoveryCode ? 10 : 6}
+                  value={useRecoveryCode ? recoveryCode : twoFactorCode}
+                  onChange={(e) => useRecoveryCode
+                    ? setRecoveryCode(e.target.value.toUpperCase().replace(/[^A-F0-9]/g, '').slice(0, 10))
+                    : setTwoFactorCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder={useRecoveryCode ? 'Enter 10-character code' : 'Enter 6-digit code'}
+                  required
+                />
+              </label>
+              <button className="primary-button full-button" type="submit" disabled={twoFactorLoading}>
+                {twoFactorLoading ? 'Verifying...' : useRecoveryCode ? 'Use recovery code' : 'Verify and continue'}
+              </button>
+              <button
+                className="back-link"
+                type="button"
+                onClick={() => {
+                  setUseRecoveryCode(!useRecoveryCode)
+                  setTwoFactorCode('')
+                  setRecoveryCode('')
+                }}
+              >
+                {useRecoveryCode ? 'Use authenticator code instead' : 'Use a recovery code instead'}
+              </button>
+              <button
+                className="back-link"
+                type="button"
+                onClick={async () => {
+                  await signOut(auth)
+                  setTwoFactorRequired(false)
+                  setTwoFactorCode('')
+                  setRecoveryCode('')
+                  setUseRecoveryCode(false)
+                  localStorage.removeItem('token')
+                  localStorage.removeItem('user')
+                  sessionStorage.removeItem('recipebook_2fa_pending')
+                  setPage('auth')
+                }}
+              >
+                Back to login
+              </button>
+            </form>
+          </section>
+        </main>
+      )}
 
       {page === 'auth' && (
         <main className="auth-page">
@@ -916,8 +1920,15 @@ function App() {
               <label>Difficulty<select name="difficulty" value={newRecipe.difficulty} onChange={handleInputChange}><option>Easy</option><option>Medium</option><option>Hard</option></select></label>
               <label>Servings<input type="number" name="servings" min="1" value={newRecipe.servings} onChange={handleInputChange} required /></label>
             </div>
-            <label>Recipe image URL <span className="optional-label">Optional</span><input type="url" name="image" placeholder="https://example.com/your-food-image.jpg" value={newRecipe.image} onChange={handleInputChange} /></label>
-            {newRecipe.image && <div className="image-preview"><img src={newRecipe.image} alt="Recipe preview" onError={e => { e.currentTarget.style.display = 'none' }} /><span>Image preview</span></div>}
+            <label>Upload recipe image <span className="optional-label">Optional · JPG, PNG or WebP · Max 5 MB</span>
+              <input type="file" accept="image/*" onChange={handleImageChange} />
+            </label>
+            {imagePreview && (
+              <div className="image-preview">
+                <img src={imagePreview} alt="Recipe preview" />
+                <span>{selectedImageFile ? selectedImageFile.name : 'Current recipe image'}</span>
+              </div>
+            )}
 
             <div className="form-section-title"><span>02</span><div><h2>Ingredients & method</h2><p>List what you need and how to prepare it.</p></div></div>
             <label>Ingredients <span className="optional-label">Separate each with a comma</span><textarea name="ingredients" placeholder="Tomatoes, olive oil, garlic, pasta..." value={newRecipe.ingredients} onChange={handleInputChange} rows="4" required /></label>
@@ -1032,7 +2043,7 @@ function App() {
 
                     <div className="recipe-image-container">
                       {recipe.image
-                        ? <img src={recipe.image} alt={recipe.name} loading="lazy" decoding="async" />
+                        ? <img src={getImageSrc(recipe.image)} alt={recipe.name} loading="lazy" decoding="async" />
                         : <div className="card-image-placeholder">🍽️</div>}
 
                       <button
@@ -1059,6 +2070,19 @@ function App() {
                       <p>Serves: {recipe.servings || 2}</p>
 
                       <p className="card-rating">★ {getAverageRating(recipe)}</p>
+                      <button
+                        type="button"
+                        className={`recipe-like-button ${isLiked(recipe) ? 'liked' : ''}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleToggleLike(recipe)
+                        }}
+                        disabled={likeLoading || isOwner(recipe)}
+                        aria-label={isLiked(recipe) ? 'Unlike recipe' : 'Like recipe'}
+                        title={isOwner(recipe) ? 'You cannot like your own recipe' : ''}
+                      >
+                        {isLiked(recipe) ? '♥' : '♡'} {getLikeCount(recipe)}
+                      </button>
                       <span className="view-recipe-link">View recipe →</span>
 
                     </div>
@@ -1108,19 +2132,36 @@ function App() {
           <div className="detail-layout">
             <div className="detail-photo">
               {selectedRecipe.image
-                ? <img src={selectedRecipe.image} alt={selectedRecipe.name} />
+                ? <img src={getImageSrc(selectedRecipe.image)} alt={selectedRecipe.name} />
                 : <div className="detail-placeholder">🍽️</div>}
             </div>
             <article className="detail-content">
               <span className="eyebrow">{selectedRecipe.category || 'RECIPE'}</span>
               <h1>{selectedRecipe.name}</h1>
-              <p className="detail-description">A delicious recipe to prepare and enjoy.</p>
+              <p className="recipe-creator">
+                By {selectedRecipe.user?.name || selectedRecipe.user?.displayName || 'Community Member'}
+              </p>
               <div className="detail-stats">
                 <div><span>COOKING TIME</span><strong>{selectedRecipe.time || '—'}</strong></div>
                 <div><span>DIFFICULTY</span><strong>{selectedRecipe.difficulty || 'Medium'}</strong></div>
                 <div><span>SERVINGS</span><strong>{selectedRecipe.servings || 2}</strong></div>
               </div>
               {renderRating(selectedRecipe)}
+              <div className="detail-like-area">
+                <button
+                  type="button"
+                  className={`recipe-like-button detail-like-button ${isLiked(selectedRecipe) ? 'liked' : ''}`}
+                  onClick={() => handleToggleLike(selectedRecipe)}
+                  disabled={likeLoading || isOwner(selectedRecipe)}
+                  aria-label={isLiked(selectedRecipe) ? 'Unlike recipe' : 'Like recipe'}
+                  title={isOwner(selectedRecipe) ? 'You cannot like your own recipe' : ''}
+                >
+                  {isLiked(selectedRecipe) ? '♥' : '♡'} {getLikeCount(selectedRecipe)} {getLikeCount(selectedRecipe) === 1 ? 'Like' : 'Likes'}
+                </button>
+                {isOwner(selectedRecipe) && (
+                  <span className="like-hint">You cannot like your own recipe.</span>
+                )}
+              </div>
               {isOwner(selectedRecipe) && (
                 <div className="detail-owner-actions">
                   <button className="secondary-button" onClick={() => handleEditRecipe(selectedRecipe)}>Edit recipe</button>
@@ -1133,6 +2174,166 @@ function App() {
             <section><h2>Ingredients</h2><ul className="ingredient-list">{(selectedRecipe.ingredients || []).map((ingredient, index) => <li key={index}><span>✓</span>{ingredient}</li>)}</ul></section>
             <section><h2>How to make it</h2><p className="instructions-text">{selectedRecipe.instructions}</p></section>
           </div>
+
+          <section className="comments-section">
+            <div className="comments-heading">
+              <h2>Comments</h2>
+              <span>{comments.length} {comments.length === 1 ? 'comment' : 'comments'}</span>
+            </div>
+
+            {user ? (
+              <form className="comment-form" onSubmit={handleAddComment}>
+                <textarea
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                  placeholder="Share your thoughts about this recipe..."
+                  rows="3"
+                  maxLength="1000"
+                  required
+                />
+                <div className="comment-form-footer">
+                  <span>{commentText.length}/1000</span>
+                  <button
+                    type="submit"
+                    className="primary-button"
+                    disabled={commentSaving || !commentText.trim()}
+                  >
+                    {commentSaving ? 'Posting...' : 'Post comment'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <p className="comments-login-hint">Please log in to leave a comment.</p>
+            )}
+
+            {commentsLoading ? (
+              <p className="comments-status">Loading comments...</p>
+            ) : comments.length > 0 ? (
+              <div className="comments-list">
+                {comments.map((comment) => (
+                  <article className="comment-item" key={comment._id}>
+                    <div className="comment-avatar">
+                      {(comment.user?.name || comment.user?.email || 'U')
+                        .charAt(0)
+                        .toUpperCase()}
+                    </div>
+                    <div className="comment-content">
+                      <div className="comment-meta">
+                        <strong>
+                          {comment.user?.name || comment.user?.email || 'User'}
+                        </strong>
+                        <span>
+                          {comment.createdAt
+                            ? new Date(comment.createdAt).toLocaleDateString()
+                            : ''}
+                        </span>
+                      </div>
+                      <p>{comment.text}</p>
+
+                      <div className="comment-actions">
+                        {user && (
+                          <button
+                            type="button"
+                            className="comment-reply-button"
+                            onClick={() => {
+                              setActiveReplyCommentId(
+                                activeReplyCommentId === comment._id
+                                  ? null
+                                  : comment._id
+                              )
+                            }}
+                          >
+                            {activeReplyCommentId === comment._id ? 'Cancel reply' : 'Reply'}
+                          </button>
+                        )}
+
+                        {isCommentOwner(comment) && (
+                          <button
+                            type="button"
+                            className="comment-delete-button"
+                            onClick={() => handleDeleteComment(comment._id)}
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </div>
+
+                      {activeReplyCommentId === comment._id && user && (
+                        <form
+                          className="reply-form"
+                          onSubmit={(e) => handleAddReply(e, comment._id)}
+                        >
+                          <textarea
+                            value={replyTexts[comment._id] || ''}
+                            onChange={(e) =>
+                              setReplyTexts((previous) => ({
+                                ...previous,
+                                [comment._id]: e.target.value
+                              }))
+                            }
+                            placeholder="Write a reply..."
+                            rows="2"
+                            maxLength="1000"
+                            required
+                          />
+                          <div className="reply-form-footer">
+                            <span>{(replyTexts[comment._id] || '').length}/1000</span>
+                            <button
+                              type="submit"
+                              className="primary-button"
+                              disabled={replySaving || !(replyTexts[comment._id] || '').trim()}
+                            >
+                              {replySaving ? 'Posting...' : 'Post reply'}
+                            </button>
+                          </div>
+                        </form>
+                      )}
+
+                      {comment.replies?.length > 0 && (
+                        <div className="comment-replies">
+                          {comment.replies.map((reply) => (
+                            <div className="comment-reply" key={reply._id}>
+                              <div className="reply-avatar">
+                                {(reply.user?.name || reply.user?.email || 'U')
+                                  .charAt(0)
+                                  .toUpperCase()}
+                              </div>
+                              <div className="reply-content">
+                                <div className="comment-meta">
+                                  <strong>
+                                    {reply.user?.name || reply.user?.email || 'User'}
+                                  </strong>
+                                  <span>
+                                    {reply.createdAt
+                                      ? new Date(reply.createdAt).toLocaleDateString()
+                                      : ''}
+                                  </span>
+                                </div>
+                                <p>{reply.text}</p>
+                                {isReplyOwner(reply) && (
+                                  <button
+                                    type="button"
+                                    className="comment-delete-button"
+                                    onClick={() =>
+                                      handleDeleteReply(comment._id, reply._id)
+                                    }
+                                  >
+                                    Delete
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="comments-status">No comments yet. Be the first to comment.</p>
+            )}
+          </section>
         </main>
       )}
 

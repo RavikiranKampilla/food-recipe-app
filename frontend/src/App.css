@@ -59,12 +59,47 @@ img { display: block; max-width: 100%; }
 .nav-link:hover { color: var(--orange-dark); }
 .profile-container { position: relative; }
 .navbar .profile-icon { width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; color: white; background: var(--green); font-weight: 700; font-size: 16px; }
-.profile-menu { position: absolute; top: 52px; right: 0; width: 230px; padding: 17px; background: white; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 16px 40px #24251f20; display: flex; flex-direction: column; gap: 8px; }
-.profile-menu h3 { margin: 0; font-size: 16px; }
-.profile-menu p { margin: 0 0 8px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.profile-menu button { width: 100%; border: 0; border-radius: 8px; padding: 10px; text-align: left; background: #f7f5f0; color: var(--ink); }
+
+/* Compact profile dropdown */
+.profile-menu {
+  position: absolute;
+  top: 52px;
+  right: 0;
+  width: 270px;
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 14px 35px #24251f18;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  z-index: 9999;
+  scrollbar-width: none;
+}
+.profile-menu::-webkit-scrollbar { display: none; }
+.profile-menu h3 { margin: 0 0 2px; font-size: 16px; font-weight: 700; }
+.profile-menu p { margin: 0 0 8px; color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.profile-menu button {
+  width: 100%;
+  min-height: 39px;
+  border: 0;
+  border-radius: 9px;
+  padding: 9px 12px;
+  text-align: left;
+  background: #f7f5f0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  transition: background .18s ease;
+}
 .profile-menu button:hover { background: #eee9df; }
-.profile-menu .delete-account-button { color: #a8322a; background: #fff0ed; }
+.profile-menu .delete-account-button { color: #a8322a; background: #fff3f0; }
+.profile-menu .delete-account-button:hover { background: #ffe6df; }
 
 /* Home hero */
 .hero {
@@ -425,4 +460,403 @@ img { display: block; max-width: 100%; }
 .forgot-password button:hover {
   color: #c95425;
   text-decoration: underline;
+}
+.comments-section {
+  margin-top: 45px;
+  padding: 25px;
+  background: #fffaf5;
+  border-radius: 14px;
+}
+
+.comments-heading,
+.comment-form-footer,
+.comment-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.comments-heading h2 {
+  margin: 0;
+}
+
+.comments-heading span,
+.comments-status,
+.comments-login-hint {
+  color: #777;
+}
+
+.comment-form {
+  margin: 20px 0;
+}
+
+.comment-form textarea {
+  width: 100%;
+  padding: 14px;
+  border: 1px solid #ddd;
+  border-radius: 10px;
+  resize: vertical;
+  font: inherit;
+}
+
+.comment-form-footer {
+  margin-top: 10px;
+  color: #777;
+}
+
+.comments-list {
+  display: grid;
+  gap: 16px;
+  margin-top: 25px;
+}
+
+.comment-item {
+  display: flex;
+  gap: 14px;
+  padding: 16px;
+  background: white;
+  border-radius: 10px;
+}
+
+.comment-avatar {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: #f5dfcc;
+  border-radius: 50%;
+  font-weight: 600;
+}
+
+.comment-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.comment-meta span {
+  color: #888;
+  font-size: 13px;
+}
+
+.comment-content p {
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+
+.comment-delete-button {
+  border: none;
+  background: none;
+  color: #c0392b;
+  cursor: pointer;
+  padding: 0;
+}
+/* Likes and recipe link */
+.recipe-info .recipe-like-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 48px;
+  margin: 10px 10px 0 0;
+  padding: 6px 10px;
+  border: 1px solid #eee4da;
+  border-radius: 20px;
+  color: #85857d;
+  background: #fbfaf7;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  vertical-align: middle;
+  cursor: pointer;
+  transition: color .18s ease, background .18s ease, border-color .18s ease;
+}
+
+.recipe-info .recipe-like-button:hover {
+  color: #d95d50;
+  border-color: #f0c9bd;
+  background: #fff4ef;
+}
+
+.recipe-info .recipe-like-button.liked {
+  color: #df5b52;
+  border-color: #f2d0c8;
+  background: #fff3ef;
+}
+
+.recipe-info .recipe-like-button:disabled {
+  cursor: not-allowed;
+}
+
+.recipe-info .view-recipe-link {
+  display: inline-block;
+  margin: 10px 0 0;
+  color: var(--orange-dark);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.recipe-info .view-recipe-link:hover {
+  color: var(--orange);
+}
+
+.detail-like-button {
+  font-size: 15px;
+}
+
+.like-hint {
+  margin-left: 10px;
+  color: #888;
+  font-size: 12px;
+}
+
+@media (max-width: 700px) {
+  .recipe-info .recipe-like-button {
+    margin-right: 7px;
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+
+  .recipe-info .view-recipe-link {
+    font-size: 12px;
+  }
+}
+/* Like button on recipe details page */
+.detail-like-area {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0 25px;
+}
+
+.detail-like-area .recipe-like-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border: 1px solid #f0d5c9;
+  border-radius: 25px;
+  background: #fff4ef;
+  color: #85857d;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.detail-like-area .recipe-like-button:hover {
+  background: #ffe8df;
+  border-color: #e66f3b;
+}
+
+.detail-like-area .recipe-like-button.liked {
+  color: #df5b52;
+  background: #fff0ec;
+  border-color: #f2c9bf;
+}
+
+.detail-like-area .recipe-like-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.detail-like-area .like-hint {
+  color: #888;
+  font-size: 12px;
+}
+.comment-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.comment-reply-button,
+.comment-delete-button {
+  border: none;
+  background: none;
+  color: #d97745;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.reply-form {
+  margin-top: 12px;
+}
+
+.reply-form textarea {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  resize: vertical;
+}
+
+.reply-form-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.comment-replies {
+  margin: 14px 0 0 18px;
+  padding-left: 14px;
+  border-left: 2px solid #ead8ca;
+}
+
+.comment-reply {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.reply-avatar {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #f5e5d9;
+  color: #a85d35;
+  font-weight: 600;
+}
+
+.reply-content {
+  flex: 1;
+  min-width: 0;
+}
+.recipe-creator {
+  font-size: 14px;
+  color: #a85d35;
+  margin: 8px 0 14px;
+  font-weight: 600;
+}
+
+/* Keep the profile menu inside narrow screens */
+@media (max-width: 440px) {
+  .profile-menu {
+    width: min(270px, calc(100vw - 24px));
+    right: -4px;
+  }
+}
+
+
+/* =========================================================
+   Authentication screens - compact viewport-friendly layout
+   Keeps the existing RecipeBook colours, fonts and structure
+   ========================================================= */
+.auth-page {
+  min-height: calc(100vh - 76px);
+  min-height: calc(100svh - 76px);
+  align-items: stretch;
+}
+.auth-page .auth-visual-modern {
+  min-height: 0;
+  padding: clamp(28px, 5vh, 64px) clamp(30px, 6vw, 88px);
+}
+.auth-page .auth-panel {
+  min-width: 0;
+  padding: clamp(16px, 3vh, 30px) clamp(20px, 3vw, 42px);
+}
+.auth-page .auth-form {
+  width: min(100%, 430px);
+  gap: 10px;
+  padding: 0;
+}
+.auth-page .auth-form h2 {
+  font-size: clamp(25px, 2.4vw, 31px);
+  line-height: 1.15;
+}
+.auth-page .auth-form .form-intro {
+  margin: -3px 0 2px;
+  line-height: 1.45;
+}
+.auth-page .auth-form label { gap: 5px; font-size: 12px; }
+.auth-page .auth-form input { min-height: 43px; padding: 10px 13px; font-size: 14px; }
+.auth-page .auth-form .full-button { min-height: 44px; padding: 10px 16px; }
+.auth-page .auth-form .forgot-password { margin-top: -5px; margin-bottom: 0; }
+.auth-page .auth-form .auth-divider { margin: 1px 0; }
+.auth-page .auth-form .auth-switch { margin: 2px 0; line-height: 1.4; }
+.auth-page .auth-form .back-link { padding: 3px 0; font-size: 13px; }
+
+/* Dedicated two-factor verification page */
+.two-factor-page {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: calc(100vh - 76px);
+  min-height: calc(100svh - 76px);
+  padding: clamp(20px, 4vh, 42px) 20px;
+  background: radial-gradient(circle at 15% 15%, rgba(230, 111, 59, .07), transparent 32%), #fbfaf7;
+}
+.two-factor-page .two-factor-panel {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  padding: 0;
+}
+.two-factor-page .two-factor-form {
+  width: min(100%, 490px);
+  gap: 16px;
+  padding: clamp(24px, 4vw, 38px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 16px 45px rgba(36, 37, 31, .08);
+}
+.two-factor-page .two-factor-form .eyebrow { margin-bottom: 1px; }
+.two-factor-page .two-factor-form h2 {
+  margin: 0;
+  font-size: clamp(29px, 4vw, 36px);
+  line-height: 1.15;
+}
+.two-factor-page .two-factor-form .form-intro {
+  margin: 0 0 5px;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.two-factor-page .two-factor-form label { gap: 7px; }
+.two-factor-page .two-factor-form input { min-height: 50px; font-size: 16px; letter-spacing: .04em; }
+.two-factor-page .two-factor-form .full-button { min-height: 48px; }
+.two-factor-page .two-factor-form .back-link { width: fit-content; padding: 3px 0; font-size: 14px; }
+
+@media (max-width: 760px) {
+  .auth-page { grid-template-columns: 1fr; min-height: auto; }
+  .auth-page .auth-visual-modern { min-height: auto; padding: 24px 26px; }
+  .auth-page .auth-brand-mark { width: 42px; height: 42px; margin-bottom: 12px; font-size: 24px; }
+  .auth-page .auth-side-label { margin-bottom: 8px; }
+  .auth-page .auth-visual-modern h1 { margin-bottom: 9px; font-size: clamp(30px, 7vw, 40px); }
+  .auth-page .auth-visual-modern p { font-size: 14px; line-height: 1.55; }
+  .auth-page .auth-side-tags { margin-top: 14px; }
+  .auth-page .auth-panel { padding: 22px 22px 30px; }
+  .auth-page .auth-form { width: min(100%, 460px); }
+  .two-factor-page { min-height: calc(100svh - 66px); padding: 24px 16px; }
+}
+
+@media (min-width: 761px) and (max-height: 820px) {
+  .auth-page .auth-visual-modern { padding-top: 24px; padding-bottom: 24px; }
+  .auth-page .auth-brand-mark { width: 44px; height: 44px; margin-bottom: 16px; font-size: 25px; }
+  .auth-page .auth-visual-modern h1 { font-size: clamp(36px, 4vw, 52px); }
+  .auth-page .auth-visual-modern p { font-size: 15px; line-height: 1.6; }
+  .auth-page .auth-side-tags { margin-top: 18px; }
+  .auth-page .auth-form { gap: 8px; }
+  .auth-page .auth-form input { min-height: 40px; }
+  .auth-page .auth-form .full-button { min-height: 41px; }
+}
+
+@media (max-width: 440px) {
+  .auth-page .auth-visual-modern { padding: 22px 20px; }
+  .auth-page .auth-panel { padding: 18px 18px 26px; }
+  .auth-page .auth-form h2 { font-size: 26px; }
+  .two-factor-page .two-factor-form { padding: 23px 19px; gap: 14px; }
+  .two-factor-page .two-factor-form h2 { font-size: 29px; }
 }

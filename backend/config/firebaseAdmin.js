@@ -9,9 +9,7 @@ const {
   getAuth
 } = require('firebase-admin/auth')
 
-const serviceAccount = JSON.parse(
-  process.env.FIREBASE_SERVICE_ACCOUNT
-)
+const serviceAccount = require('./serviceAccountKey.json')
 
 const app = getApps().length
   ? getApps()[0]

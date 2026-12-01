@@ -1,4 +1,3 @@
-
 const auth = require('../config/firebaseAdmin')
 const User = require('../models/User')
 
@@ -7,22 +6,14 @@ async function authMiddleware(req, res, next) {
     const header = req.headers.authorization
 
     if (!header || !header.startsWith('Bearer ')) {
-      return res.status(401).json({
-        message: 'Please login first'
-      })
+      return res.status(401).json({ message: 'Please login first' })
     }
 
     const token = header.split(' ')[1]
-
-    // Verify Firebase login token
     const decoded = await auth.verifyIdToken(token)
 
-    // Find user in MongoDB
-    let user = await User.findOne({
-      firebaseUid: decoded.uid
-    })
+    let user = await User.findOne({ firebaseUid: decoded.uid })
 
-    // Create or link MongoDB user
     if (!user) {
       const email = decoded.email?.toLowerCase()
 
@@ -35,6 +26,18 @@ async function authMiddleware(req, res, next) {
       user = await User.findOne({ email })
 
       if (user) {
+        if (decoded.email_verified !== true) {
+          return res.status(403).json({
+            message: 'Verify your email before linking this account.'
+          })
+        }
+
+        if (user.firebaseUid && user.firebaseUid !== decoded.uid) {
+          return res.status(409).json({
+            message: 'This account is already linked to another login.'
+          })
+        }
+
         user.firebaseUid = decoded.uid
         user.name = decoded.name || user.name
         await user.save()
@@ -47,15 +50,16 @@ async function authMiddleware(req, res, next) {
       }
     }
 
-    // Make MongoDB user available to protected routes
     req.user = {
       id: user._id.toString(),
       email: user.email,
       name: user.name
     }
 
-    next()
+    // Used by sensitive actions to verify recent Firebase re-authentication.
+    req.firebaseAuth = decoded
 
+    next()
   } catch (error) {
     console.error('Authentication error:', error.message)
 
