@@ -1,3 +1,4 @@
+
 require('dotenv').config()
 
 const express = require('express')
@@ -12,6 +13,7 @@ const app = express()
 
 const allowedOrigins = [
   'http://localhost:5173',
+  'https://food-recipe-app-1-cbfl.onrender.com',
   process.env.FRONTEND_URL
 ].filter(Boolean)
 
@@ -21,14 +23,14 @@ app.use(cors({
       return callback(null, true)
     }
 
-    return callback(new Error('Origin not allowed by CORS'))
+    console.log('Blocked CORS origin:', origin)
+    return callback(null, false)
   },
   credentials: true
 }))
 
 app.use(express.json({ limit: '1mb' }))
 
-// General limit for authentication endpoints.
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 30,
@@ -74,6 +76,7 @@ async function startServer() {
 
     app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`)
+      console.log('Allowed frontend origins:', allowedOrigins)
     })
   } catch (error) {
     console.error('Server startup failed:', error.message)
